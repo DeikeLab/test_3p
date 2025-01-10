@@ -24,13 +24,14 @@ int MINLEVEL = 6;   // MINLEVEL
 double ak = 0.55;   // initial steepness
 double BO = 200;    // Bond number
 double RE = 40000;  // wave Reynolds number
-double end_sim = 100.0; // printing resolution of the binary
+double end_sim = 100.0; // end of the simulation
 
 /**
 The error on the components of the velocity field used for adaptive
 refinement. */
 
-double uemax = 0.005;
+double femax = 1.0e-4;
+double uemax = 5.0e-3;
 
 /**
 The density and viscosity ratios are those of air and water. */
@@ -295,7 +296,7 @@ event init (i = 0) {
 
 #if TREE  
     while (adapt_wavelet ({f,u},
-			  (double[]){0.01,uemax,uemax,uemax}, MAXLEVEL, MINLEVEL).nf);
+			  (double[]){femax,uemax,uemax,uemax}, MAXLEVEL, MINLEVEL).nf);
 #else
     while (0);
 #endif
@@ -456,6 +457,6 @@ and velocity. */
 
 #if TREE
 event adapt (i++) {
-  adapt_wavelet ({f,u}, (double[]){0.01,uemax,uemax,uemax}, MAXLEVEL, MINLEVEL);
+  adapt_wavelet ({f,u}, (double[]){femax,uemax,uemax,uemax}, MAXLEVEL, MINLEVEL);
 }
 #endif
