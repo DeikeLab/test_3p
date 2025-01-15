@@ -96,12 +96,13 @@ int main (int argc, char * argv[]) {
   fprintf(stderr, "************************\n"), fflush (stderr);
 
   /**
-  Here we set the densities and viscosities corresponding to the
-  parameters above. */
+  Here we set densities, viscosities and other parameters
+  corresponding to the parameters above. */
 
   g_      = 1.0;
   rho1    = 1.0;
   rho2    = rho1*RHO_RATIO;
+  k_      = 2.0*pi/lamb_;
   f.sigma = (rho1-rho2)*g_/(BO*sq(k_));
   c_      = sqrt(g_/k_ + f.sigma*k_/rho1);
   mu1     = rho1*c_*lamb_/RE; // using wavelength as length scale
@@ -110,7 +111,6 @@ int main (int argc, char * argv[]) {
   T0_     = 2.*pi/sqrt(g_*k_ + f.sigma*k_*k_*k_/rho1);
   L0      = lamb_;
   h_      = L0/2.0;
-  k_      = 2.0*pi/lamb_;
 
   /**
   The domain is a cubic box centered on the origin,
