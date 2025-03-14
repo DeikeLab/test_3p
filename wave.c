@@ -12,7 +12,6 @@ results are visualised using Basilisk view. */
 #include "tension.h"
 #include "reduced.h"
 #include "view.h"
-#include "tag.h"
 
 /**
 The primary parameters are the wave steepness $ak$, the Bond and
@@ -32,6 +31,16 @@ The error on the components of the velocity field used for adaptive
 refinement. */
 
 double uemax = 0.005;
+
+/**
+End of the simulation. */
+
+double end_sim = 3.0; // compute later
+
+/**
+We define the wave period. */
+
+double T0_ = 1.0; // compute later
 
 /**
 The density and viscosity ratios are those of air and water. */
@@ -92,6 +101,11 @@ int main (int argc, char * argv[])
   mu2 = 1.0/RE*MURATIO;
   f.sigma = 1./(BO*sq(k_));
   G.y = -g_;
+  
+  /**
+  We compute here the wave period. */
+  
+  T0_ = 2.*pi/sqrt(g_*k_);
 
   /**
   When we use adaptive refinement, we start with a coarse mesh which
@@ -277,93 +291,18 @@ int dissipation_rate (double* rates)
 }
 
 /**
-We also want to count the drops and bubbles in the flow. */
-
-event countDropsBubble(i++)
-{
-  scalar m1[]; //droplets
-  scalar m2[]; //bubbles
-  foreach(){
-    m1[] = f[] > 0.5; //i.e. set m true if f[] is close to unity (droplets)
-    m2[] = f[] < 0.5; //m true if f[] close to zero (bubbles)
-  }
-  int n1 = tag(m1);
-  int n2 = tag(m2);
-  
-  /**
-  Having counted the bubbles, now we find their size. This example
-  is similar to the jet atomization problem. We are interested in
-  the volumes and positions of each droplet/bubble.*/
-
-  double v1[n1]; //droplet
-  coord b1[n1];  //droplet
-  double v2[n2]; //bubble
-  coord b2[n2];  //bubble
-  
-  /**
-  We initialize: */
-  
-  for (int j=0; j<n1; j++)
-      v1[j] = b1[j].x = b1[j].y = b1[j].z = 0.0;
-  for (int j=0; j<n2; j++)
-      v2[j] = b2[j].x = b2[j].y = b2[j].z = 0.0;
-  
-  /**
-  We proceed with calculation. */
-
-  foreach_leaf() {
-    // droplets
-    if (m1[] > 0) {
-      int j = m1[] - 1;
-      v1[j] += dv()*f[]; //increment the volume of the droplet
-      coord p = {x,y,z};
-      foreach_dimension()
-	b1[j].x += dv()*f[]*p.x;
-    }
-    // bubbles
-    if (m2[] > 0) {
-      int j = m2[] - 1;
-      v2[j] += dv()*(1.0-f[]);
-      coord p = {x,y,z};
-      foreach_dimension()
-	b2[j].x += dv()*(1.0-f[])*p.x;
-    }
-  }
-  
-  /**
-  Reduce for MPI. */
-  
-#if _MPI
-  MPI_Allreduce (MPI_IN_PLACE, v1, n1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-  MPI_Allreduce (MPI_IN_PLACE, b1, 3*n1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-  MPI_Allreduce (MPI_IN_PLACE, v2, n2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-  MPI_Allreduce (MPI_IN_PLACE, b2, 3*n2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-#endif
-  
-  /**
-  Output the volume and position of each droplet to file. */
-  
-  static FILE * fdrop = fopen("droplets.dat","w");
-  static FILE * fbubb = fopen("bubbles.dat","w");
-  for (int j=0; j<n1; j++)
-    fprintf (fdrop, "%d %g %d %g %g %g\n", i, t,
-	     j, v1[j], b1[j].x/v1[j], b1[j].y/v1[j]);
-  for (int j=0; j<n2; j++)
-    fprintf (fbubb, "%d %g %d %g %g %g\n", i, t,
-	     j, v2[j], b2[j].x/v2[j], b2[j].y/v2[j]);
-}
-
-/**
 We log the evolution of the kinetic and potential energies and
 dissipation rate as functions of the non-dimensional time. */
 
-event graphs (i++) {
-  static FILE * fpwater = fopen("budgetWater.dat", "w");
-  static FILE * fpair = fopen("budgetAir.dat", "w");
+//event graphs (i++) {
+event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
+
+  //static FILE * fpwater = fopen("budgetWater.dat", "w");
+  //static FILE * fpair = fopen("budgetAir.dat", "w");
   double ke = 0., gpe = 0.;
   double keAir = 0., gpeAir = 0.;
-  foreach(reduction(+:ke) reduction(+:gpe) 
-	  reduction(+:keAir) reduction(+:gpeAir)) {
+  foreach(reduction(+:ke) reduction(+:gpe)
+          reduction(+:keAir) reduction(+:gpeAir)) {
     double norm2 = 0.;
     foreach_dimension()
       norm2 += sq(u.x[]);
@@ -376,109 +315,125 @@ event graphs (i++) {
   dissipation_rate(rates);
   double dissWater = rates[0];
   double dissAir   = rates[1];
-    if (i == 0) {
+  /*
+  if (i == 0) {
     fprintf (fpwater, "t ke gpe dissipation\n");
     fprintf (fpair, "t ke gpe dissipation\n");
-    }
-  fprintf (fpwater, "%g %g %g %g\n",
-	   t/(k_/sqrt(g_*k_)), ke/2., gpe + 0.125, dissWater);
-  fprintf (fpair, "%g %g %g %g\n",
-	   t/(k_/sqrt(g_*k_)), keAir/2., gpeAir + 0.125, dissAir);
-  fprintf (ferr, "%g %g %g %g\n",
-	   t/(k_/sqrt(g_*k_)), ke/2., gpe + 0.125, dissWater);
+  }
+  fprintf (fpwater, "%8E %8E %8E %8E\n",
+           t/(k_/sqrt(g_*k_)), ke/2., gpe + 0.125, dissWater);
+  fprintf (fpair, "%8E %8E %8E %8E\n",
+           t/(k_/sqrt(g_*k_)), keAir/2., gpeAir + 0.125, dissAir);
+  fprintf (ferr, "%8E %8E %8E %8E\n",
+           t/(k_/sqrt(g_*k_)), ke/2., gpe + 0.125, dissWater);
+  */
+
+  if (pid() == 0) { 
+
+    char name[80];
+
+    fflush(stderr);
+    sprintf (name,"./ke_bud_air.out");
+    FILE * fpair = fopen(name,"a");
+    fprintf (fpair, "t ke gpe dissipation\n");
+    fprintf (fpair, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
+		    keAir/2., gpeAir + 0.125, dissAir);
+    fclose(fpair);
+
+    fflush(stderr);
+    sprintf (name,"./ke_bud_water.out");
+    FILE * fpwater = fopen(name,"a");
+    fprintf (fpwater, "t ke gpe dissipation\n");
+    fprintf (fpwater, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
+		      ke/2., gpe + 0.125, dissWater); 
+    fclose(fpwater);
+    
+  }
 }
 
+/*
+event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
+
+  // --> Kinetic, Potential energy, dissipation of water and air (bulk)
+  double keWat = 0., gpeWat = 0.;
+  double keAir = 0., gpeAir = 0.;
+  foreach(reduction(+:keWat) reduction(+:gpeWat) 
+	  reduction(+:keAir) reduction(+:gpeAir)) {
+    double norm2_vel = 0.;
+    foreach_dimension() {
+      norm2_vel += sq(u.x[]);
+    }
+    keAir  += rho2*norm2_vel*(1.0-f[])*dv();
+    keWat  += rho1*norm2_vel*(0.0+f[])*dv();
+    coord o = {x,y,z};
+    double norm2_gpe = 0.;
+    foreach_dimension() {
+      norm2_gpe += fabs(o.x*G.x);
+    }
+    gpeAir += rho2*norm2_gpe*(1.0-f[])*dv();
+    gpeWat += rho1*norm2_gpe*(0.0+f[])*dv();
+  }
+  double gpe_baseWat = 0.0;
+  foreach_dimension() {
+    gpe_baseWat += 0.5*sq(h_)*pow(L0,dimension-1)*fabs(G.x);
+  }
+  gpe_baseWat *= rho1;
+  
+  double rates[2];
+  dissipation_rate(rates);
+  double dissWater = rates[0];
+  double dissAir   = rates[1];
+  
+  if (pid() == 0) { 
+
+    char name[80];
+
+    fflush(stderr);
+    sprintf (name,"./ke_bud_air.out");
+    FILE * fpair = fopen(name,"a");
+    fprintf (fpair, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
+		    keAir/2., gpeAir, dissAir);
+    fclose(fpair);
+
+    fflush(stderr);
+    sprintf (name,"./ke_bud_water.out");
+    FILE * fpwater = fopen(name,"a");
+    fprintf (fpwater, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
+		      keWat/2., gpeWat + gpe_baseWat, dissWater); 
+    fclose(fpwater);
+    
+  }
+
+}
+*/
+
 /**
-~~~gnuplot Evolution of kinetic, potential and total energies and dissipation rate.
-set key auto col
-plot 'log' u 1:2 w l, '' u 1:3 w l, '' u 1:(($2+$3)/2.) t 'total/2' w l, \
-'' u 1:4 w l
-~~~
-
-## Visualisation
-
 We use Basilisk view (and output_ppm()) to display animations of the
 results. */
 
-event movies (t += 0.01) {
+#define POPEN(name, mode) fopen (name ".ppm", mode)
 
-  /**
-  We first do simple movies of the volume fraction, level of
-  refinement fields. In 3D, these are in a $z=0$ cross-section. */
+event movies (t = 0; t <= T0_*end_sim; t += T0_/8) {
 
-  {
-    static FILE * fp = popen ("ppm2mp4 f.mp4", "w");
-    output_ppm (f, fp, min = 0, max = 1, n = 512);
-  }
+  // We do simple movies of the volume fraction, level of refinement fields.
 
-#if TREE
-  {
-    scalar l[];
-    foreach()
-    l[] = level;
-    static FILE * fp = popen ("ppm2mp4 level.mp4", "w");
-    output_ppm (l, fp, min = 5, max = LEVEL, n = 512);
-  }
-#endif
-
-  /**
-  ![Wave breaking. Animation of the level of refinement.](wave/level.mp4)
-
-  We use Basilisk view differently in 2D and 3D. */
-  
   scalar omega[];
   vorticity (u, omega);
-#if dimension == 2
   view (width = 800, height = 600, fov = 18.8);
   clear();
 
-  /**
-  We repeat the drawing periodically in the x-direction. */
+  // We repeat the drawing periodically in the x-direction. 
   
   for (double x = -L0; x <= L0; x += L0)
     translate (x) {
       draw_vof ("f");
-      squares ("omega", linear = true);
+      squares ("omega", linear = true, max=50, min=-50);
     }
-
-  /**
-  This gives the following movie.
-  ![](wave/movie.mp4)
-  */
-
-#else // dimension == 3
-  /**
-  In 3D, we generate a first movie seen from below. */
-  
-  view (width = 1600, height = 1200, theta = pi/4, phi = -pi/6, fov = 20);
-  clear();
-  for (double x = -2*L0; x <= L0; x += L0)
-    translate (x) {
-      squares ("omega", linear = true, n = {0,0,1}, alpha = -L0/2);
-      for (double z = -3*L0; z <= L0; z += L0)
-	translate (z = z)
-	  draw_vof ("f");
-    }
-  save ("below.mp4");
-
-  /**
-  And a second movie, seen from above. */
-  
-  view (width = 1600, height = 1200, theta = pi/4, phi = pi/6, fov = 20);
-  clear();
-
-  /**
-  In 3D, we are doubly-periodic (along x and z). */
-  
-  for (double x = -2*L0; x <= L0; x += L0)
-    translate (x) {
-      squares ("omega", linear = true, n = {0,0,1}, alpha = -L0/2);
-      for (double z = -3*L0; z <= L0; z += L0)
-	translate (z = z)
-	  draw_vof ("f");
-    }
-#endif // dimension == 3
-  save ("movie.mp4");
+  {
+    static FILE * fp = POPEN ("omega", "a");
+    save (fp = fp);
+    fflush(fp);
+  }
 }
 
 /**
@@ -487,19 +442,16 @@ event movies (t += 0.01) {
 To be able to restart, we dump the entire simulation at regular
 intervals. */
 
-event snapshot (i += 200) {
-  dump();
+event snapshot (t = 0; t <= T0_*end_sim; t += T0_) {
+  dump ("dump.bin");
 }
 
 /**
 ## End 
+*/
 
-The wave period is `k_/sqrt(g_*k_)`. We want to run up to 2
-(alternatively 4) periods. */
-
-event end (t = 2.*k_/sqrt(g_*k_)) {
-  fprintf (fout, "i = %d t = %g\n", i, t);
-  dump ("end");
+event end (t = T0_*end_sim) {
+  dump ("end.bin");
 }
 
 /**
@@ -513,25 +465,3 @@ event adapt (i++) {
   adapt_wavelet ({f,u}, (double[]){0.01,uemax,uemax,uemax}, LEVEL, 5);
 }
 #endif
-
-/**
-## Running in parallel
-
-This file will work in 2D or 3D, either with parallel multigrid
-(without adaptivity), using for example:
-
-~~~bash
-qcc -source -D_MPI=1 -grid=multigrid3D wave.c
-scp _wave.c occigen.cines.fr:
-~~~
-
-and then following a recipe similar to that of the
-[atomisation](/src/examples/atomisation.c#on-occigen) example.
-
-To use adaptivity, just do something like:
-
-~~~bash
-qcc -source -D_MPI=1 -grid=octree wave.c
-scp _wave.c occigen.cines.fr:
-~~~
-*/
