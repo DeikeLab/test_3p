@@ -12,6 +12,7 @@ results are visualised using Basilisk view. */
 #include "tension.h"
 #include "reduced.h"
 #include "view.h"
+#include "sandbox/perfs.h"
 
 /**
 The primary parameters are the wave steepness $ak$, the Bond and
