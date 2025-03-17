@@ -66,8 +66,8 @@ The program takes optional arguments which are the level of
 refinement, steepness, Bond and Reynolds numbers, and optional Dirac
 initialisation. */
 
-int main (int argc, char * argv[])
-{
+int main (int argc, char * argv[]) {
+
   if (argc > 1)
     LEVEL = atoi (argv[1]);
   if (argc > 2)
@@ -77,7 +77,16 @@ int main (int argc, char * argv[])
   if (argc > 4)
     RE = atof(argv[4]);    
   if (argc > 5)
-    DIRAC = atof(argv[5]);
+    DIRAC = atoi(argv[5]);
+
+  fprintf(stderr, "************************\n"), fflush (stderr);
+  fprintf(stderr, "Check of input parameters only\n"), fflush (stderr);
+  fprintf(stderr, " LEVEL = %d\n ", LEVEL), fflush (stderr);
+  fprintf(stderr, " a_0k = %8E\n ", ak), fflush (stderr);
+  fprintf(stderr, " BO = %8E\n ", BO), fflush (stderr);
+  fprintf(stderr, " RE = %8E\n ", RE), fflush (stderr);
+  fprintf(stderr, " DIRAC = %d\n ", DIRAC), fflush (stderr);
+  fprintf(stderr, "************************\n"), fflush (stderr);
 
   /**
   The domain is a cubic box centered on the origin and of length
@@ -90,6 +99,23 @@ int main (int argc, char * argv[])
 #if dimension > 2
   periodic (front);
 #endif
+
+  /**
+     Create directories for better organization of the output */
+
+  fprintf(stderr, "Create directories if needed\n"), fflush (stderr);
+
+  char comm[80];
+  sprintf (comm, "mkdir -p interface");
+  system(comm);
+  sprintf (comm, "mkdir -p interface/eta");
+  system(comm);
+  sprintf (comm, "mkdir -p fields");
+  system(comm);
+  sprintf (comm, "mkdir -p fields/slices");
+  system(comm);
+  sprintf (comm, "mkdir -p fields/cells");
+  system(comm);
 
   /**
   Here we set the densities and viscosities corresponding to the
@@ -117,6 +143,7 @@ int main (int argc, char * argv[])
   N = 1 << LEVEL;
 #endif
   run();
+
 }
 
 /**
@@ -251,15 +278,79 @@ event init (i = 0)
   }
 }
 
+/** 
+   Output a 2D field at a fixed zp, defined by the user (with list) */
+
+void sliceXY_ls (char **fname, scalar * list, double zp, int maxlevel, 
+		 bool do_linear, bool print_bin, int istep, double time) {
+
+  // Preliminary operation!
+  for (scalar s in list) {
+    boundary ({s}); // must be kept since we use interpolate_linear
+  }
+  int len = list_len(list);
+  int nn = (1<<maxlevel);
+  double stp = 0.999999*(L0+X0-X0)/(double)nn; // to avoid interpolated point coincides with fine grid boundary
+  
+  // Fill the matrix with the entire scalar list
+  double ** field = (double **) matrix_new (nn, nn, len*sizeof(double));
+  for (int i = 0; i < nn; i++) {
+    double xp = stp*i + X0 + stp/2.;
+    for (int j = 0; j < nn; j++) {
+      double yp = stp*j + Y0 + stp/2.;
+      double val = nodata;
+      int q = 0;
+      for (scalar s in list) {
+        foreach_point (xp, yp, zp, serial) {
+          val = do_linear ? interpolate_linear (point, s, xp, yp, zp) : s[];
+        }
+        field[i][len*j+q++] = val != nodata ? val : 0.0; 
+      }
+    }  
+  }
+
+  // Reduction operation
+  if (pid() == 0) { // master
+#if _MPI
+    MPI_Reduce (MPI_IN_PLACE, field[0], len*sq(nn), MPI_DOUBLE, MPI_SUM, 0,
+  	        MPI_COMM_WORLD);
+#endif
+  }
+#if _MPI
+  else { // slave
+    MPI_Reduce (field[0], NULL, len*sq(nn), MPI_DOUBLE, MPI_SUM, 0,
+	        MPI_COMM_WORLD);
+  }
+#endif
+
+  // Print
+  if (pid() == 0) { // only the master prints!
+    for (int k = 0; k < len; k++) {
+      char filename[100];
+      sprintf (filename, "./fields/slices/%s_2d_%04.2f.bin", fname[k], time);
+      FILE * fpver = fopen (filename,"w");
+      for (int i = 0; i < nn; i++) {
+        for (int j = 0; j < nn; j++) {
+          fwrite ( &field[i][len*j+k], sizeof(double), 1, fpver );
+        }
+      }
+      fflush (fpver);
+      fclose (fpver); // we close at the end
+    }
+  }
+  matrix_free (field); // we deallocate here field
+
+}
+
 /**
 ## Outputs
 
 We are interested in the viscous dissipation rate in both water and air. */
 
-int dissipation_rate (double* rates)
-{
+int dissipation_rate (double* rates) {
+
   double rateWater = 0.0;
-  double rateAir = 0.0;
+  double rateAir   = 0.0;
   foreach (reduction (+:rateWater) reduction (+:rateAir)) {
     double dudx = (u.x[1]     - u.x[-1]    )/(2.*Delta);
     double dudy = (u.x[0,1]   - u.x[0,-1]  )/(2.*Delta);
@@ -288,17 +379,15 @@ int dissipation_rate (double* rates)
   rates[0] = rateWater;
   rates[1] = rateAir;
   return 0;
+
 }
 
 /**
 We log the evolution of the kinetic and potential energies and
 dissipation rate as functions of the non-dimensional time. */
 
-//event graphs (i++) {
 event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
 
-  //static FILE * fpwater = fopen("budgetWater.dat", "w");
-  //static FILE * fpair = fopen("budgetAir.dat", "w");
   double ke = 0., gpe = 0.;
   double keAir = 0., gpeAir = 0.;
   foreach(reduction(+:ke) reduction(+:gpe)
@@ -315,18 +404,6 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
   dissipation_rate(rates);
   double dissWater = rates[0];
   double dissAir   = rates[1];
-  /*
-  if (i == 0) {
-    fprintf (fpwater, "t ke gpe dissipation\n");
-    fprintf (fpair, "t ke gpe dissipation\n");
-  }
-  fprintf (fpwater, "%8E %8E %8E %8E\n",
-           t/(k_/sqrt(g_*k_)), ke/2., gpe + 0.125, dissWater);
-  fprintf (fpair, "%8E %8E %8E %8E\n",
-           t/(k_/sqrt(g_*k_)), keAir/2., gpeAir + 0.125, dissAir);
-  fprintf (ferr, "%8E %8E %8E %8E\n",
-           t/(k_/sqrt(g_*k_)), ke/2., gpe + 0.125, dissWater);
-  */
 
   if (pid() == 0) { 
 
@@ -349,63 +426,95 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
     fclose(fpwater);
     
   }
+
 }
 
-/*
-event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
+/**
+   To output some quantities at the eta.*/
 
-  // --> Kinetic, Potential energy, dissipation of water and air (bulk)
-  double keWat = 0., gpeWat = 0.;
-  double keAir = 0., gpeAir = 0.;
-  foreach(reduction(+:keWat) reduction(+:gpeWat) 
-	  reduction(+:keAir) reduction(+:gpeAir)) {
-    double norm2_vel = 0.;
-    foreach_dimension() {
-      norm2_vel += sq(u.x[]);
-    }
-    keAir  += rho2*norm2_vel*(1.0-f[])*dv();
-    keWat  += rho1*norm2_vel*(0.0+f[])*dv();
-    coord o = {x,y,z};
-    double norm2_gpe = 0.;
-    foreach_dimension() {
-      norm2_gpe += fabs(o.x*G.x);
-    }
-    gpeAir += rho2*norm2_gpe*(1.0-f[])*dv();
-    gpeWat += rho1*norm2_gpe*(0.0+f[])*dv();
+event get_interface (t = 0; t <= T0_*end_sim; t += T0_/8) {
+
+  // Output the interface
+  char names[80];
+  sprintf (names, "interfaces_%d", pid());
+  FILE * fpf = fopen (names,"w");
+  output_facets (f, fpf);
+  fclose (fpf);
+  if (pid() == 0) {
+    char command[80];
+    sprintf(command, "LC_ALL=C cat interfaces_* > ./interface/eta/eta_t%04.2f.out", t);
+    system(command);
+    sprintf(command, "rm -f interfaces_*");
+    system(command);
   }
-  double gpe_baseWat = 0.0;
-  foreach_dimension() {
-    gpe_baseWat += 0.5*sq(h_)*pow(L0,dimension-1)*fabs(G.x);
+
+}
+
+/**
+   To output some quantities at the eta.*/
+
+event get_fields (t = 0; t <= T0_*end_sim; t += T0_/8) {
+
+  // Output the interface
+  char names[80];
+  sprintf (names, "interfaces_%d", pid());
+  FILE * fpf = fopen (names,"w");
+  output_facets (f, fpf);
+  fclose (fpf);
+  if (pid() == 0) {
+    char command[80];
+    sprintf(command, "LC_ALL=C cat interfaces_* > ./interface/eta/eta_t%04.2f.out", t);
+    system(command);
+    sprintf(command, "rm -f interfaces_*");
+    system(command);
   }
-  gpe_baseWat *= rho1;
+
+}
+
+event get_fields (t = 0; t <= T0_*end_sim; t += T0_/8) {
+
+  // Output cells
+  char names[80];
+  sprintf (names, "grid_%d", pid());
+  FILE * fpf = fopen (names,"w");
+  output_cells (fpf);
+  fclose (fpf);
+  if (pid() == 0) {
+    char command[80];
+    sprintf(command, "LC_ALL=C cat grid_* > ./fields/cells/cells_t%04.2f.out", t);
+    system(command);
+    sprintf(command, "rm -f grid_*");
+    system(command);
+  }
+
+  // Output slices (regular grid for now)
+  int res        = 9; // should be good
+  bool do_linear = true;
+  bool print_bin = true;
+
+  scalar omega[];
+  vorticity(u, omega);
+
+  char * nfile[] = {"om"}; // keep two letters
+  scalar * list_s = {omega}; 
+  if ((int)list_len(list_s) != (int)sizeof(nfile)/sizeof(nfile[0])) {
+    fprintf(stderr, "Size of nfile is different from size of list_s. Please check!\n"), fflush (stderr);
+    return 1;
+  }
+
+  sliceXY_ls(nfile, list_s, 0., res, do_linear, print_bin, i, t);
+
+  if (pid() == 0) {
   
-  double rates[2];
-  dissipation_rate(rates);
-  double dissWater = rates[0];
-  double dissAir   = rates[1];
-  
-  if (pid() == 0) { 
-
-    char name[80];
-
-    fflush(stderr);
-    sprintf (name,"./ke_bud_air.out");
-    FILE * fpair = fopen(name,"a");
-    fprintf (fpair, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
-		    keAir/2., gpeAir, dissAir);
-    fclose(fpair);
-
-    fflush(stderr);
-    sprintf (name,"./ke_bud_water.out");
-    FILE * fpwater = fopen(name,"a");
-    fprintf (fpwater, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
-		      keWat/2., gpeWat + gpe_baseWat, dissWater); 
-    fclose(fpwater);
+    char name_1[80];
+    sprintf (name_1,"./fields/log_fields.out");
+    FILE * log_sim = fopen(name_1,"a");
+    fprintf (log_sim, "%.10e %09d\n", t, i);
+    fclose(log_sim);
     
   }
 
 }
-*/
 
 /**
 We use Basilisk view (and output_ppm()) to display animations of the
@@ -423,7 +532,6 @@ event movies (t = 0; t <= T0_*end_sim; t += T0_/8) {
   clear();
 
   // We repeat the drawing periodically in the x-direction. 
-  
   for (double x = -L0; x <= L0; x += L0)
     translate (x) {
       draw_vof ("f");
@@ -434,6 +542,7 @@ event movies (t = 0; t <= T0_*end_sim; t += T0_/8) {
     save (fp = fp);
     fflush(fp);
   }
+
 }
 
 /**
