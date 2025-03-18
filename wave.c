@@ -20,7 +20,7 @@ Reynolds numbers. */
 
 double ak = 0.55;
 double BO = 1000.;
-double RE = 40000.;
+double RE = 20000.;
 
 /**
 The default maximum level of refinement depends on the dimension. */
@@ -36,7 +36,7 @@ double uemax = 0.005;
 /**
 End of the simulation. */
 
-double end_sim = 3.0; // compute later
+double end_sim = 4.0; // compute later
 
 /**
 We define the wave period. */
@@ -52,7 +52,7 @@ The density and viscosity ratios are those of air and water. */
 /**
 Define if we want to use a Dirac viscous layer initialization. */
 
-int DIRAC = 0;
+int DIRAC = 1;
 
 /**
 The wave number, fluid depth and acceleration of gravity are set to
@@ -198,6 +198,7 @@ using the third-order Stokes wave solution. */
 event init (i = 0)
 {
   if (!restore ("restart")) {
+    refine (fabs(y) < 0.2 && level < LEVEL);
     do {
       fraction (f, wave(x,y));
 
@@ -271,8 +272,9 @@ event init (i = 0)
     not refine the mesh anymore. */
 
 #if TREE  
-    while (adapt_wavelet ({f,u},
-			  (double[]){0.01,uemax,uemax,uemax}, LEVEL, 5).nf);
+    //while (adapt_wavelet ({f,u},
+    //			  (double[]){0.01,uemax,uemax,uemax}, LEVEL, 5).nf);
+    while (0);
 #else
     while (0);
 #endif
@@ -406,6 +408,8 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
   double dissWater = rates[0];
   double dissAir   = rates[1];
 
+  double area = interface_area(f);
+
   if (pid() == 0) { 
 
     char name[80];
@@ -413,7 +417,6 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
     fflush(stderr);
     sprintf (name,"./ke_bud_air.out");
     FILE * fpair = fopen(name,"a");
-    fprintf (fpair, "t ke gpe dissipation\n");
     fprintf (fpair, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
 		    keAir/2., gpeAir + 0.125, dissAir);
     fclose(fpair);
@@ -421,11 +424,10 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
     fflush(stderr);
     sprintf (name,"./ke_bud_water.out");
     FILE * fpwater = fopen(name,"a");
-    fprintf (fpwater, "t ke gpe dissipation\n");
-    fprintf (fpwater, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
-		      ke/2., gpe + 0.125, dissWater); 
+    fprintf (fpwater, "%8E %8E %8E %8E %8E %8E\n", t, 1.0*i,
+		      ke/2., gpe + 0.125, area*f.sigma, dissWater); 
     fclose(fpwater);
-    
+
   }
 
 }
