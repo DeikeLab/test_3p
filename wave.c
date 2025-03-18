@@ -453,27 +453,6 @@ event get_interface (t = 0; t <= T0_*end_sim; t += T0_/8) {
 
 }
 
-/**
-   To output some quantities at the eta.*/
-
-event get_fields (t = 0; t <= T0_*end_sim; t += T0_/8) {
-
-  // Output the interface
-  char names[80];
-  sprintf (names, "interfaces_%d", pid());
-  FILE * fpf = fopen (names,"w");
-  output_facets (f, fpf);
-  fclose (fpf);
-  if (pid() == 0) {
-    char command[80];
-    sprintf(command, "LC_ALL=C cat interfaces_* > ./interface/eta/eta_t%04.2f.out", t);
-    system(command);
-    sprintf(command, "rm -f interfaces_*");
-    system(command);
-  }
-
-}
-
 event get_fields (t = 0; t <= T0_*end_sim; t += T0_/8) {
 
   // Output cells
