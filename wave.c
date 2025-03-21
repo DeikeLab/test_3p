@@ -109,8 +109,6 @@ int main (int argc, char * argv[]) {
   char comm[80];
   sprintf (comm, "mkdir -p interface");
   system(comm);
-  sprintf (comm, "mkdir -p interface/eta");
-  system(comm);
   sprintf (comm, "mkdir -p fields");
   system(comm);
   sprintf (comm, "mkdir -p fields/slices");
@@ -414,17 +412,19 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
 
     char name[80];
 
+    /*
     fflush(stderr);
     sprintf (name,"./ke_bud_air.out");
     FILE * fpair = fopen(name,"a");
-    fprintf (fpair, "%8E %8E %8E %8E %8E\n", t, 1.0*i,
+    fprintf (fpair, "%8E %8E %8E %8E\n", t, 
 		    keAir/2., gpeAir + 0.125, dissAir);
     fclose(fpair);
+    */
 
     fflush(stderr);
     sprintf (name,"./ke_bud_water.out");
     FILE * fpwater = fopen(name,"a");
-    fprintf (fpwater, "%8E %8E %8E %8E %8E %8E\n", t, 1.0*i,
+    fprintf (fpwater, "%8E %8E %8E %8E %8E\n", t,
 		      ke/2., gpe + 0.125, area*f.sigma, dissWater); 
     fclose(fpwater);
 
@@ -445,7 +445,7 @@ event get_interface (t = 0; t <= T0_*end_sim; t += T0_/8) {
   fclose (fpf);
   if (pid() == 0) {
     char command[80];
-    sprintf(command, "LC_ALL=C cat interfaces_* > ./interface/eta/eta_t%04.2f.out", t);
+    sprintf(command, "LC_ALL=C cat interfaces_* > ./interface/eta_t%04.2f.out", t);
     system(command);
     sprintf(command, "rm -f interfaces_*");
     system(command);
