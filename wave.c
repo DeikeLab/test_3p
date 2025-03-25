@@ -404,7 +404,7 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
   double rates[2];
   dissipation_rate(rates);
   double dissWater = rates[0];
-  double dissAir   = rates[1];
+  //double dissAir   = rates[1];
 
   double area = interface_area(f);
 
@@ -510,20 +510,37 @@ event movies (t = 0; t <= T0_*end_sim; t += T0_/8) {
 
   scalar omega[];
   vorticity (u, omega);
-  view (width = 800, height = 600, fov = 18.8);
+  
   clear();
+  view (width = 800, height = 600, fov = 18.8);
 
   // We repeat the drawing periodically in the x-direction. 
-  for (double x = -L0; x <= L0; x += L0)
+  for (double x = -L0; x <= L0; x += L0) {
     translate (x) {
       draw_vof ("f");
-      squares ("omega", linear = true, max=50, min=-50);
+      squares ("omega", linear = true, max=50, min=-50, map = cool_warm);
     }
+  }
+  colorbar(map = cool_warm, min = -50, max = 50);
+  char stg[80];
+  sprintf (stg, "t/T0 = %0.3f", t/T0_);
+  draw_string (stg, size = 30, pos = 3); 
   {
-    static FILE * fp = POPEN ("omega", "a");
+    char file[80];
+    sprintf (file, "omega_ak%g_BO%g.ppm", ak, BO);
+    static FILE * fp = fopen (file, "a");
     save (fp = fp);
     fflush(fp);
   }
+
+  // Convert to mp4
+  char comm[256];
+  sprintf (comm, "ppm2mp4 movie_fast.mp4 < omega_ak%g_BO%g.ppm", ak, BO);
+  system(comm);
+  sprintf (comm, "ffmpeg -loglevel error -hide_banner -y -i movie_fast.mp4 -filter:v setpts=4.0*PTS omega_ak%g_BO%g.mp4", ak, BO);
+  system(comm);
+  sprintf (comm, "rm -f movie_fast.mp4");
+  system(comm);
 
 }
 
