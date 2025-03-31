@@ -1,5 +1,6 @@
 #!/bin/bash
-#SBATCH --job-name=.35_0020        # create a short name for your job
+#SBATCH --job-name=.55_1000        # create a short name for your job
+#SBATCH --partition=class          # specify the partition
 #SBATCH --nodes=1                   # node count
 #SBATCH --ntasks-per-node=1        # number of tasks per node
 #SBATCH --cpus-per-task=1           # cpu-cores per task (>1 if multi-threaded tasks)
@@ -9,10 +10,10 @@
 # Input parameters
 #
 LEVEL=9.0;
-ak=0.35;
-Bo=20;
-Re_wave=40000.;
-DIRAC=0;
+ak=0.55;
+Bo=1000;
+Re_wave=20000.;
+DIRAC=1;
 #
 srun wave $LEVEL $ak $Bo $Re_wave $DIRAC > out.log 2>&1 
 #
