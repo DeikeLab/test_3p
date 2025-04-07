@@ -196,7 +196,7 @@ using the third-order Stokes wave solution. */
 event init (i = 0)
 {
   if (!restore ("restart")) {
-    refine (fabs(y) < 0.2 && level < LEVEL);
+    refine (fabs(y) < 0.15 && level < LEVEL);
     do {
       fraction (f, wave(x,y));
 
@@ -510,6 +510,8 @@ event movies (t = 0; t <= T0_*end_sim; t += T0_/8) {
 
   scalar omega[];
   vorticity (u, omega);
+  char stg[80];
+  char file[80];
   
   clear();
   view (width = 800, height = 600, fov = 18.8);
@@ -517,30 +519,59 @@ event movies (t = 0; t <= T0_*end_sim; t += T0_/8) {
   // We repeat the drawing periodically in the x-direction. 
   for (double x = -L0; x <= L0; x += L0) {
     translate (x) {
-      draw_vof ("f");
+      draw_vof ("f", lc = {0.4660,0.6740,0.1880}, lw = 3.0);
       squares ("omega", linear = true, max=50, min=-50, map = cool_warm);
     }
   }
   colorbar(map = cool_warm, min = -50, max = 50);
-  char stg[80];
   sprintf (stg, "t/T0 = %0.3f", t/T0_);
-  draw_string (stg, size = 30, pos = 3); 
+  draw_string (stg, size = 30, pos = 3);
   {
-    char file[80];
     sprintf (file, "omega_ak%g_BO%g.ppm", ak, BO);
     static FILE * fp = fopen (file, "a");
     save (fp = fp);
     fflush(fp);
   }
 
-  // Convert to mp4
+  clear();
+  view (width = 800, height = 600, fov = 18.8);
+
+  // We repeat the drawing periodically in the x-direction. 
+  for (double x = -L0; x <= L0; x += L0) {
+    translate (x) {
+      draw_vof ("f", lc = {0.4660,0.6740,0.1880}, lw = 3.0);
+      squares ("omega", linear = true, max=50, min=-50, map = cool_warm);
+      cells(); 
+    }
+  }
+  colorbar(map = cool_warm, min = -50, max = 50);
+  sprintf (stg, "t/T0 = %0.3f", t/T0_);
+  draw_string (stg, size = 30, pos = 3);
+  {
+    sprintf (file, "omega_ak%g_BO%g_grid.ppm", ak, BO);
+    static FILE * fp = fopen (file, "a");
+    save (fp = fp);
+    fflush(fp);
+  }
+
   char comm[256];
+
+  // Convert to mp4
   sprintf (comm, "ppm2mp4 movie_fast.mp4 < omega_ak%g_BO%g.ppm", ak, BO);
   system(comm);
   sprintf (comm, "ffmpeg -loglevel error -hide_banner -y -i movie_fast.mp4 -filter:v setpts=4.0*PTS omega_ak%g_BO%g.mp4", ak, BO);
   system(comm);
   sprintf (comm, "rm -f movie_fast.mp4");
   system(comm);
+
+  // Convert to mp4
+  sprintf (comm, "ppm2mp4 movie_fast_grid.mp4 < omega_ak%g_BO%g_grid.ppm", ak, BO);
+  system(comm);
+  sprintf (comm, "ffmpeg -loglevel error -hide_banner -y -i movie_fast_grid.mp4 -filter:v setpts=4.0*PTS omega_ak%g_BO%g_grid.mp4", ak, BO);
+  system(comm);
+  sprintf (comm, "rm -f movie_fast_grid.mp4");
+  system(comm);
+
 
 }
 
