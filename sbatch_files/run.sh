@@ -13,7 +13,7 @@ module load basilisk/default
 #
 # Input parameters
 #
-LEVEL=9.0;
+LEVEL=9;
 ak=0.55;
 Bo=200.;
 Re_wave=20000.;
