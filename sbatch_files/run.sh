@@ -7,11 +7,15 @@
 #SBATCH --mem-per-cpu=4G            # memory per cpu-core (4G is default)
 #SBATCH --time=00:30:00             # total run time limit (HH:MM:SS)
 #
+# load the modules
+#
+module load basilisk/default
+#
 # Input parameters
 #
 LEVEL=9.0;
 ak=0.55;
-Bo=1000;
+Bo=200.;
 Re_wave=20000.;
 DIRAC=1;
 #

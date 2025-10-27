@@ -39,9 +39,11 @@ End of the simulation. */
 double end_sim = 4.0; // compute later
 
 /**
-We define the wave period. */
+We define here some quantities and we compute later. */
 
 double T0_ = 1.0; // compute later
+double k_  = 1.0; // wave number
+double h_  = 1.0; // water depth
 
 /**
 The density and viscosity ratios are those of air and water. */
@@ -55,12 +57,19 @@ Define if we want to use a Dirac viscous layer initialization. */
 int DIRAC = 1;
 
 /**
-The wave number, fluid depth and acceleration of gravity are set to
-these values. */
+The prescribe the physical values of water density, water viscosity and 
+ gravity acceleration */
 
+double RHO_W = 1000.;
+//double MU_W = 8.9e-4;
+double g_ = 9.81;
+double sigma_ = 0.076;
+
+/*
 #define k_  (2.*pi)
 #define h_   0.5
 #define g_   1.
+*/
 
 /**
 The program takes optional arguments which are the level of
@@ -70,7 +79,7 @@ initialisation. */
 int main (int argc, char * argv[]) {
 
   if (argc > 1)
-    LEVEL = atoi (argv[1]);
+    LEVEL = atoi(argv[1]);
   if (argc > 2)
     ak = atof(argv[2]);
   if (argc > 3)
@@ -90,10 +99,23 @@ int main (int argc, char * argv[]) {
   fprintf(stderr, "************************\n"), fflush (stderr);
 
   /**
+  Here we compute the different quantities based on real parameters. */
+
+  G.y  = -g_;
+  rho1 = RHO_W;
+  rho2 = rho1*RATIO;
+  f.sigma = sigma_;
+  L0 = 2.*pi*sqrt((sigma_*BO)/(rho1*g_));;
+  k_ = 2.0*pi/L0;
+  h_ = 0.5*L0;
+  mu1 = rho1*sqrt(g_*cube(L0))/RE;
+  mu2 = mu1*MURATIO;
+
+  /**
   The domain is a cubic box centered on the origin and of length
-  $L0=1$, periodic in the x- and z-directions. */
+  $L0$, periodic in the x- and z-directions. */
   
-  L0 = 1 [0];
+  //L0 = 1 [0];
   DT = HUGE [0];
   origin (-L0/2, -L0/2, -L0/2);
   periodic (right);
@@ -109,6 +131,9 @@ int main (int argc, char * argv[]) {
   char comm[80];
   sprintf (comm, "mkdir -p interface");
   system(comm);
+
+  /*
+  
   sprintf (comm, "mkdir -p fields");
   system(comm);
   sprintf (comm, "mkdir -p fields/slices");
@@ -116,16 +141,17 @@ int main (int argc, char * argv[]) {
   sprintf (comm, "mkdir -p fields/cells");
   system(comm);
 
-  /**
   Here we set the densities and viscosities corresponding to the
-  parameters above. */
+  parameters above.
   
   rho1 = 1.;
   rho2 = RATIO;
   mu1 = 1.0/RE; //using wavelength as length scale
   mu2 = 1.0/RE*MURATIO;
   f.sigma = 1./(BO*sq(k_));
-  G.y = -g_;
+  G.y = -g_; 
+  
+  */
   
   /**
   We compute here the wave period. */
@@ -193,10 +219,29 @@ double gaus (double y, double yc, double T){
 We either restart (if a "restart" file exists), or initialise the wave
 using the third-order Stokes wave solution. */
 
-event init (i = 0)
-{
+event init (i = 0) {
+
+  fprintf(stderr, "************************\n"), fflush (stderr);
+  fprintf(stderr, "A-posteriori check of input parameters only\n"), fflush (stderr);
+  fprintf(stderr, " LEVEL = %d\n ", LEVEL), fflush (stderr);
+  fprintf(stderr, " a_0k = %8E\n ", ak), fflush (stderr);
+  fprintf(stderr, " BO = %8E\n ", rho1*g_/(f.sigma*sq(k_))), fflush (stderr);
+  fprintf(stderr, " RE = %8E\n ", sqrt(g_*cube(L0))/(mu1/rho1)), fflush (stderr);
+  fprintf(stderr, " Water density = %8E\n ", rho1), fflush (stderr);
+  fprintf(stderr, " Air density = %8E\n ", rho2), fflush (stderr);
+  fprintf(stderr, " Water viscosity = %8E\n ", mu1), fflush (stderr);
+  fprintf(stderr, " Air viscosity = %8E\n ", mu2), fflush (stderr);
+  fprintf(stderr, " Density ratio = %8E\n ", rho1/rho2), fflush (stderr);
+  fprintf(stderr, " Viscosity ratio = %8E\n ", mu1/mu2), fflush (stderr);
+  fprintf(stderr, " Surface tension = %8E\n ", f.sigma), fflush (stderr);
+  fprintf(stderr, " Wave length = %8E\n ", L0), fflush (stderr);
+  fprintf(stderr, " Wave period = %8E\n ", T0_), fflush (stderr);
+  fprintf(stderr, " DIRAC = %d\n ", DIRAC), fflush (stderr);
+  fprintf(stderr, "************************\n"), fflush (stderr);
+
+
   if (!restore ("restart")) {
-    refine (fabs(y) < 0.15 && level < LEVEL);
+    refine (fabs(y) < L0/6. && level < LEVEL);
     do {
       fraction (f, wave(x,y));
 
@@ -271,76 +316,12 @@ event init (i = 0)
 
 #if TREE  
     //while (adapt_wavelet ({f,u},
-    //			  (double[]){0.01,uemax,uemax,uemax}, LEVEL, 5).nf);
+    //			  (double[]){1.0e-3,50.*uemax,50.*uemax,50.*uemax}, LEVEL, 5).nf);
     while (0);
 #else
     while (0);
 #endif
   }
-}
-
-/** 
-   Output a 2D field at a fixed zp, defined by the user (with list) */
-
-void sliceXY_ls (char **fname, scalar * list, double zp, int maxlevel, 
-		 bool do_linear, bool print_bin, int istep, double time) {
-
-  // Preliminary operation!
-  for (scalar s in list) {
-    boundary ({s}); // must be kept since we use interpolate_linear
-  }
-  int len = list_len(list);
-  int nn = (1<<maxlevel);
-  double stp = 0.999999*(L0+X0-X0)/(double)nn; // to avoid interpolated point coincides with fine grid boundary
-  
-  // Fill the matrix with the entire scalar list
-  double ** field = (double **) matrix_new (nn, nn, len*sizeof(double));
-  for (int i = 0; i < nn; i++) {
-    double xp = stp*i + X0 + stp/2.;
-    for (int j = 0; j < nn; j++) {
-      double yp = stp*j + Y0 + stp/2.;
-      double val = nodata;
-      int q = 0;
-      for (scalar s in list) {
-        foreach_point (xp, yp, zp, serial) {
-          val = do_linear ? interpolate_linear (point, s, xp, yp, zp) : s[];
-        }
-        field[i][len*j+q++] = val != nodata ? val : 0.0; 
-      }
-    }  
-  }
-
-  // Reduction operation
-  if (pid() == 0) { // master
-#if _MPI
-    MPI_Reduce (MPI_IN_PLACE, field[0], len*sq(nn), MPI_DOUBLE, MPI_SUM, 0,
-  	        MPI_COMM_WORLD);
-#endif
-  }
-#if _MPI
-  else { // slave
-    MPI_Reduce (field[0], NULL, len*sq(nn), MPI_DOUBLE, MPI_SUM, 0,
-	        MPI_COMM_WORLD);
-  }
-#endif
-
-  // Print
-  if (pid() == 0) { // only the master prints!
-    for (int k = 0; k < len; k++) {
-      char filename[100];
-      sprintf (filename, "./fields/slices/%s_2d_%04.2f.bin", fname[k], time);
-      FILE * fpver = fopen (filename,"w");
-      for (int i = 0; i < nn; i++) {
-        for (int j = 0; j < nn; j++) {
-          fwrite ( &field[i][len*j+k], sizeof(double), 1, fpver );
-        }
-      }
-      fflush (fpver);
-      fclose (fpver); // we close at the end
-    }
-  }
-  matrix_free (field); // we deallocate here field
-
 }
 
 /**
@@ -425,7 +406,7 @@ event bulk_budgets (t = 0; t <= T0_*end_sim; t += T0_/64) {
     sprintf (name,"./ke_bud_water.out");
     FILE * fpwater = fopen(name,"a");
     fprintf (fpwater, "%8E %8E %8E %8E %8E\n", t,
-		      ke/2., gpe + 0.125, area*f.sigma, dissWater); 
+		      ke/2., gpe + rho1*g_*(pow(L0,dimension-1))*sq(h_)/2., f.sigma*(area-pow(L0,dimension-1)), dissWater); 
     fclose(fpwater);
 
   }
@@ -449,51 +430,6 @@ event get_interface (t = 0; t <= T0_*end_sim; t += T0_/8) {
     system(command);
     sprintf(command, "rm -f interfaces_*");
     system(command);
-  }
-
-}
-
-event get_fields (t = 0; t <= T0_*end_sim; t += T0_/8) {
-
-  // Output cells
-  char names[80];
-  sprintf (names, "grid_%d", pid());
-  FILE * fpf = fopen (names,"w");
-  output_cells (fpf);
-  fclose (fpf);
-  if (pid() == 0) {
-    char command[80];
-    sprintf(command, "LC_ALL=C cat grid_* > ./fields/cells/cells_t%04.2f.out", t);
-    system(command);
-    sprintf(command, "rm -f grid_*");
-    system(command);
-  }
-
-  // Output slices (regular grid for now)
-  int res        = 9; // should be good
-  bool do_linear = true;
-  bool print_bin = true;
-
-  scalar omega[];
-  vorticity(u, omega);
-
-  char * nfile[] = {"om"}; // keep two letters
-  scalar * list_s = {omega}; 
-  if ((int)list_len(list_s) != (int)sizeof(nfile)/sizeof(nfile[0])) {
-    fprintf(stderr, "Size of nfile is different from size of list_s. Please check!\n"), fflush (stderr);
-    return 1;
-  }
-
-  sliceXY_ls(nfile, list_s, 0., res, do_linear, print_bin, i, t);
-
-  if (pid() == 0) {
-  
-    char name_1[80];
-    sprintf (name_1,"./fields/log_fields.out");
-    FILE * log_sim = fopen(name_1,"a");
-    fprintf (log_sim, "%.10e %09d\n", t, i);
-    fclose(log_sim);
-    
   }
 
 }
