@@ -99,7 +99,8 @@ int main (int argc, char * argv[]) {
   fprintf(stderr, "************************\n"), fflush (stderr);
 
   /**
-  Here we compute the different quantities based on real parameters. */
+  Here we compute the different quantities based on real parameters.
+  Idea: the Bond number set the wavelength */
 
   G.y  = -g_;
   rho1 = RHO_W;
