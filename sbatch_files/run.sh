@@ -15,7 +15,7 @@ module load basilisk/default
 #
 LEVEL=9;
 ak=0.55;
-Bo=200.;
+Bo=1000.;
 Re_wave=20000.;
 DIRAC=1;
 #
