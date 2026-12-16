@@ -5,6 +5,7 @@
 #define mu(f1,f2,f3) (1./(clamp(f3,0.,1.)/mu3 + clamp(f2,0.,1.)/mu2 + \
                           clamp(f1,0.,1.)/mu1 + 1e-30))
 #define mum(f1,f2,f3) max(mu(f1,f2,f3), min(min(mu1,mu2),mu3))
+#define FILTERED   // properties from smoothed volume fractions
 #include "three-phase.h"
 #include "reduced-3p.h"
 #include "heights.h"
@@ -83,13 +84,12 @@ event init (i = 0)
 {
   if (!restore ("restart")) {
     refine (fabs(y) < 0.25 && level < LEVEL);
+    scalar fa[];
+    fraction (f1, eta(x) - y);           // water
+    fraction (fa, eta(x) + h_ice - y);   // water + ice
     foreach() {
-      f1[] = f2[] = 0.;
-      if (y - eta(x) < 0.)
-	f1[] = 1.;
-      else if (y - eta(x) - h_ice < 0.)
-	f2[] = 1.;
-      f3[] = clamp (1. - f1[] - f2[], 0., 1.);
+      f2[] = clamp (fa[] - f1[], 0., 1.);
+      f3[] = clamp (1. - fa[], 0., 1.);
     }
 
     scalar Phi[];
@@ -175,7 +175,7 @@ static void output_eta (FILE * fp, scalar c, int id)
   vector h[];
   heights (c, h);
   foreach (serial)
-    if (c[] > 1e-6 && c[] < 1. - 1e-6 && h.y[] != nodata) {
+    if (h.y[] != nodata) {
       double hh = height (h.y[]);
       if (fabs (hh) <= 0.5)
 	fprintf (fp, "%g %g %d\n", x, y + Delta*hh, id);
@@ -226,6 +226,6 @@ event end (t = TEND) {
 
 #if TREE
 event adapt (i++) {
-  adapt_wavelet ({f1,f2,u}, (double[]){0.01,0.01,uemax,uemax,uemax}, LEVEL, 5);
+  adapt_wavelet ({f1,f2,u}, (double[]){1e-4,1e-4,uemax,uemax,uemax}, LEVEL, 5);
 }
 #endif
