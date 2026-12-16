@@ -6,8 +6,8 @@
                           clamp(f1,0.,1.)/mu1 + 1e-30))
 #define mum(f1,f2,f3) max(mu(f1,f2,f3), min(min(mu1,mu2),mu3))
 #define FILTERED   // properties from smoothed volume fractions
-#include "three-phase.h"
-#include "reduced-3p.h"
+#include "sandbox/three-phase.h"
+#include "sandbox/reduced-3p.h"
 #include "heights.h"
 
 double ak = 0.20;
