@@ -1,13 +1,13 @@
 #!/bin/bash
 # Compile a Basilisk case in this folder.
 #   ./compile.sh [file.c] [serial|omp|mpi] [extra qcc flags, e.g. -DTEND=7]
-# Defaults: wave_threephase_figs.c, omp. The executable is named after
-# the source (wave_threephase_figs.c -> ./wave_threephase_figs).
+# Defaults: wave_threephase.c, omp. The executable is named after
+# the source (wave_threephase.c -> ./wave_threephase).
 # Cases that #include "view.h" are linked with Basilisk's offscreen GL libs.
 set -e
 cd "$(dirname "$0")"
-SRC=${1:-wave_threephase_figs.c}; MODE=${2:-omp}; shift $(( $# > 2 ? 2 : $# )) || true
-EXE=${SRC%.c}
+SRC=${1:-wave_threephase.c}; MODE=${2:-omp}; shift $(( $# > 2 ? 2 : $# )) || true
+EXE=${EXE:-${SRC%.c}}   # EXE=path overrides the output name
 : "${BASILISK:=$HOME/numerical_codes/basilisk/src}"; export BASILISK PATH=$BASILISK:$PATH
 
 LIBS="-lm"
